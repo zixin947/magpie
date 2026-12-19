@@ -55,6 +55,11 @@ unconfirmed rise still begins a new fit window (#9092,
 `TestBalanceTrendKeepsForecastThroughSmallTransientRise`,
 `TestBalanceTrendStillStartsOverAtTopUp`).
 
+In a balance path, `accounts[0]` and `accounts.0` both select the first
+account ([`balanceSegments`](../../internal/provider/balance.go)). A quota
+group's reset takes one time, with or without a trailing `@`. A wildcard
+or filter still gives a list even when only one account matches.
+
 A custom provider's **quota groups** (`Provider.QuotaGroups`, `QuotaGroup`
 in [`quota_groups.go`](../../internal/provider/quota_groups.go);
 FrankYa25198244 on X) are the allowances its vendor keeps apart under one

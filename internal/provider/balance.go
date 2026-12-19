@@ -1499,7 +1499,16 @@ func (e *balanceExpr) space() {
 
 // lone is whether the whole is one path, to one value.
 func (e *balanceExpr) lone() bool {
-	return !strings.ContainsAny(e.src, "+-*/() [") && e.src != "" && !isDigit(e.src[0])
+	rest := e.src
+	for strings.Contains(rest, "[") {
+		before, tail, _ := strings.Cut(rest, "[")
+		index, after, ok := strings.Cut(tail, "]")
+		if !ok || !allDigits(index) || strings.ContainsAny(before, "+-*/() ") {
+			return false
+		}
+		rest = after
+	}
+	return !strings.ContainsAny(rest, "+-*/() ") && e.src != "" && !isDigit(e.src[0])
 }
 
 // number is the whole's one number.
@@ -1714,7 +1723,7 @@ func (e *balanceExpr) at(path string) (any, error) {
 }
 
 // all is what is at a dotted path in the reply: one value, or, when the
-// path goes through a list by "*" or "[…]", every item's (many), nil for
+// path goes through a list by "*" or a filter, every item's (many), nil for
 // an item without the rest of the path.
 func (e *balanceExpr) all(path string) ([]any, bool, error) {
 	segs, err := balanceSegments(path)
@@ -1851,11 +1860,11 @@ func balanceSegments(path string) ([]balanceSegment, error) {
 			}
 			end++
 		}
-		seg, err := balanceSegmentOf(rest[:end], path)
+		var err error
+		out, err = appendBalanceSegment(out, rest[:end], path)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, seg)
 		if end == len(rest) {
 			return out, nil
 		}
@@ -1863,21 +1872,31 @@ func balanceSegments(path string) ([]balanceSegment, error) {
 	}
 }
 
-func balanceSegmentOf(raw, path string) (balanceSegment, error) {
+// A bracketed index takes the same step as a dotted one. Keep filters
+// on the step they follow, so an index never spreads a list by itself.
+func appendBalanceSegment(out []balanceSegment, raw, path string) ([]balanceSegment, error) {
 	key, tests, _ := strings.Cut(raw, "[")
 	s := balanceSegment{key: key}
 	if key == "" && tests == "" {
-		return s, fmt.Errorf("nothing at %q in the reply", path)
+		return nil, fmt.Errorf("nothing at %q in the reply", path)
 	}
 	for tests != "" {
 		body, after, ok := strings.Cut(tests, "]")
 		if !ok {
-			return s, errors.New("the balance path has a [ without its ]")
+			return nil, errors.New("the balance path has a [ without its ]")
+		}
+		if allDigits(body) && (after == "" || strings.HasPrefix(after, "[")) {
+			if s.key != "" || len(s.tests) > 0 {
+				out = append(out, s)
+			}
+			s = balanceSegment{key: body}
+			tests = strings.TrimPrefix(after, "[")
+			continue
 		}
 		t := balanceTest{}
 		left, want, ok := strings.Cut(body, "=")
 		if !ok || strings.TrimSpace(left) == "" {
-			return s, fmt.Errorf("the balance path has [%s], not a test like [status=active]", body)
+			return nil, fmt.Errorf("the balance path has [%s], not a test like [status=active]", body)
 		}
 		if l, isNot := strings.CutSuffix(left, "!"); isNot {
 			t.not, left = true, l
@@ -1887,7 +1906,7 @@ func balanceSegmentOf(raw, path string) (balanceSegment, error) {
 		s.tests = append(s.tests, t)
 		tests = strings.TrimPrefix(after, "[")
 	}
-	return s, nil
+	return append(out, s), nil
 }
 
 // Balance asks the vendor what is left on the provider's key in use. ok is

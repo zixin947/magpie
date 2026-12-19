@@ -48,11 +48,12 @@ func TestBalanceReaders(t *testing.T) {
 }
 
 func TestReadBalancePath(t *testing.T) {
-	body := []byte(`{"code":true,"credits":{"monthlyCredits":42},"data":{"total_available":2500000,"name":"x","list":[{"left":"7.5"}]}}`)
+	body := []byte(`{"code":true,"credits":{"monthlyCredits":42},"data":{"total_available":2500000,"name":"x","list":[{"left":"7.5","unit":"yuan"}]}}`)
 	for path, want := range map[string]string{
 		"data.total_available":            "2500000.00",
 		"$ data.total_available / 500000": "$5.00",
 		"¥data.list.0.left":               "¥7.50",
+		"data.list[0].unit":               "yuan",
 		"data.name":                       "x",
 		" data.total_available/1000000 ":  "2.50",
 		"(1-credits.monthlyCredits/70)%":  "40%",

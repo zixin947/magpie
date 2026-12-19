@@ -354,3 +354,29 @@ func TestPeriodEnd(t *testing.T) {
 		t.Errorf("Monday: %v", got)
 	}
 }
+
+func TestQuotaGroupArrayIndex(t *testing.T) {
+	body := []byte(`{"used":3,"accounts":[{"end":1800000000},{"end":1900000000,"limits":[20]}]}`)
+	g := QuotaGroup{Used: "used", Limit: "20"}
+	for reset, want := range map[string]int64{
+		"accounts[0].end@": 1800000000,
+		"accounts[1].end":  1900000000,
+		"accounts.1.end@":  1900000000,
+	} {
+		g.Reset = reset
+		w, err := quotaGroupWindow(g, body, time.Time{})
+		if err != nil || w.ResetsAt == nil || w.ResetsAt.Unix() != want {
+			t.Errorf("%s: got %v, %v, want %d", reset, w.ResetsAt, err, want)
+		}
+	}
+	for _, reset := range []string{"accounts[2].end@", "accounts[-1].end@", "accounts.*.end@", "accounts[end=1800000000].end@"} {
+		g.Reset = reset
+		if _, err := quotaGroupWindow(g, body, time.Time{}); err == nil {
+			t.Errorf("%s: want an error", reset)
+		}
+	}
+	g.Reset, g.Limit = "", "accounts[1].limits[0] * 2"
+	if w, err := quotaGroupWindow(g, body, time.Time{}); err != nil || w.Limit != 40 {
+		t.Errorf("indexed limit: got %v, %v", w.Limit, err)
+	}
+}
