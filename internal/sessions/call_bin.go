@@ -298,6 +298,9 @@ func appendCallFrameBin(dst []byte, f *callFrame) ([]byte, bool) {
 	if st.BuddyOn {
 		flags |= 1 << 5
 	}
+	if st.QoderModel != "" || st.QoderEffort != "" {
+		flags |= 1 << 6
+	}
 	w.u8(flags)
 	w.svar(int64(f.Calls))
 	w.str(st.ContentHash)
@@ -314,6 +317,10 @@ func appendCallFrameBin(dst []byte, f *callFrame) ([]byte, bool) {
 	w.svar(st.AsstEnd)
 	w.str(st.Session)
 	w.str(st.Requested)
+	if flags&(1<<6) != 0 {
+		w.str(st.QoderModel)
+		w.str(st.QoderEffort)
+	}
 	if !w.tm(st.LastUser) || !w.tm(st.LastAsst) {
 		return nil, false
 	}
@@ -1015,6 +1022,9 @@ func decodeCallFrameBin(data []byte, frame *callFrame) error {
 	st.AsstEnd = r.svar()
 	st.Session = r.str()
 	st.Requested = r.str()
+	if flags&(1<<6) != 0 {
+		st.QoderModel, st.QoderEffort = r.str(), r.str()
+	}
 	st.LastUser = r.tm()
 	st.LastAsst = r.tm()
 	st.Dsh = r.bytesOpt()

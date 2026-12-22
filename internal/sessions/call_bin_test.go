@@ -26,7 +26,7 @@ func TestCallBinStructFieldCounts(t *testing.T) {
 	}
 	want := map[reflect.Type]int{
 		reflect.TypeFor[callFrame]():          5,
-		reflect.TypeFor[callDiskState]():      31,
+		reflect.TypeFor[callDiskState]():      33,
 		reflect.TypeFor[callPatch]():          4,
 		reflect.TypeFor[Call]():               26,
 		reflect.TypeFor[Tokens]():             5,
@@ -108,6 +108,7 @@ func TestCallBinRoundTripAndCorruption(t *testing.T) {
 			ContentHash: "abc", Size: 1024, Mod: 999999, Off: 512, Head: "def", HeadSize: 64,
 			Path: "/tmp/a.jsonl", Agent: "codex", Parser: 7, At: 10, End: 20, AsstEnd: 18,
 			Session: "s1", Requested: "gpt-5", LastUser: tUTC, LastAsst: tTZ,
+			QoderModel: "dfmodel", QoderEffort: "max",
 			Dsh:  []byte(`{"k":"v"}`),
 			PiOn: true, PiHeader: true, PiCwd: "/pi", PiSince: tUTC, PiProvider: "p", PiModel: "m", PiStepTimes: true,
 			GrokOn: true, GrokSince: tTZ, GrokModel: "gm", GrokAsked: "ga",

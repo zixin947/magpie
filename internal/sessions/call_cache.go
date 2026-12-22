@@ -87,7 +87,8 @@ const callCacheVersion = "calls-v15"
 // Discord).
 // agy 4: the level agy writes after that model's id is the call's Effort,
 // not part of its Requested (huipeng on Discord).
-var callParseVersions = map[string]int{"agy": 4, "antigravity": 3, "cindy": 2, "codex": 3, "pi": 1, "raft": 1, "zcode": 4}
+// qoder 1, qoder-cn 1: runtime-config gives the model's effort (#11014).
+var callParseVersions = map[string]int{"agy": 4, "antigravity": 3, "cindy": 2, "codex": 3, "pi": 1, "qoder": 1, "qoder-cn": 1, "raft": 1, "zcode": 4}
 
 // CallCacheVersion is callCacheVersion and callParseVersions, for a cache
 // of what is made of the calls (usage's requests-v1.bin and heatmap): a
@@ -681,15 +682,16 @@ const framePatches = 2048
 // index makes gob emit its recursive type descriptors in every append frame.
 // Keep those types entirely outside the wire schema.
 type callDiskState struct {
-	ContentHash        string
-	Size, Mod, Off     int64
-	Head               string
-	HeadSize           int
-	Path, Agent        string
-	Parser             int // callParseVersions[Agent] when written
-	At, End, AsstEnd   int64
-	Session, Requested string
-	LastUser, LastAsst time.Time
+	ContentHash             string
+	Size, Mod, Off          int64
+	Head                    string
+	HeadSize                int
+	Path, Agent             string
+	Parser                  int // callParseVersions[Agent] when written
+	At, End, AsstEnd        int64
+	Session, Requested      string
+	QoderModel, QoderEffort string
+	LastUser, LastAsst      time.Time
 	// dsh's carry (dshCarry), as JSON: nil when there is none
 	Dsh []byte
 	// Pi's and omp's carry (piCarry), flat: PiOn when there is one
@@ -712,6 +714,7 @@ type callDiskState struct {
 func diskCallState(s *callFile) callDiskState {
 	d := callDiskState{ContentHash: s.ContentHash.String(), Size: s.Size, Mod: s.Mod, Off: s.Off, Head: s.Head.String(), HeadSize: s.HeadSize,
 		Path: s.Path, Agent: s.Agent, Parser: callParseVersions[s.Agent], At: s.At, End: s.End, AsstEnd: s.AsstEnd, Session: s.Session, Requested: s.Requested,
+		QoderModel: s.QoderModel, QoderEffort: s.QoderEffort,
 		LastUser: s.LastUser, LastAsst: s.LastAsst}
 	if s.Dsh != nil {
 		d.Dsh, _ = json.Marshal(s.Dsh)
@@ -730,7 +733,8 @@ func diskCallState(s *callFile) callDiskState {
 func (s callDiskState) restore() *callFile {
 	st := &callFile{ContentHash: parseDigest(s.ContentHash), Size: s.Size, Mod: s.Mod, Off: s.Off,
 		Head: parseDigest(s.Head), HeadSize: s.HeadSize, Path: s.Path, Agent: s.Agent, At: s.At, End: s.End,
-		AsstEnd: s.AsstEnd, Session: s.Session, Requested: s.Requested, LastUser: s.LastUser, LastAsst: s.LastAsst}
+		AsstEnd: s.AsstEnd, Session: s.Session, Requested: s.Requested,
+		QoderModel: s.QoderModel, QoderEffort: s.QoderEffort, LastUser: s.LastUser, LastAsst: s.LastAsst}
 	if len(s.Dsh) > 0 {
 		var c dshCarry
 		if json.Unmarshal(s.Dsh, &c) == nil {

@@ -2195,7 +2195,13 @@ and `Skills` from the `Skill` tool and routed `Read` calls via
 Raft's Pi agents' and omp's, here and in WSL (#1951,
 [`calls_pi.go`](../../internal/sessions/calls_pi.go)), and Qoder's and
 Qoder CN's (`~/.qoder`, `~/.qoder-cn`), read as Claude Code's are
-(`ccCallAgent`; eating_dream on X). Qoder writes a reply on its own models
+(`ccCallAgent`; eating_dream on X). For both builds, a reply with no
+effort of its own takes the latest `runtime-config` line's `reasoningEffort`
+or, failing that, `generation.reasoning.effort`, only for the model named
+there (`<provider>/<model>` for a provider of the user's own, whose replies
+say `<model>`). A line with neither clears it. The call shard keeps both model and
+effort across reads (`TestQoderRuntimeEffort`, #11014).
+Qoder writes a reply on its own models
 (`auto` among them) with every count 0 unless `QODER_EXPOSE_TOKEN_USAGE`
 is set (qodercli 1.1.0 on, and the app's worker), and with the reply's
 `credits`: such a call has no tokens and no price, and its `Credits` are

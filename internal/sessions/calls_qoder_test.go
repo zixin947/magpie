@@ -1,6 +1,7 @@
 package sessions
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -74,5 +75,54 @@ func TestQoderCreditsOfAnotherType(t *testing.T) {
 	}
 	if l.Message.Usage == nil || l.Message.Usage.Input != 3 || l.Message.Usage.Credits.Set {
 		t.Fatalf("%+v", l.Message.Usage)
+	}
+}
+
+func TestQoderRuntimeEffort(t *testing.T) {
+	const config = `{"type":"runtime-config","sessionId":"sess1","model":"dfmodel","reasoningEffort":"max","generation":{"reasoning":{"effort":"high"}},"timestamp":1797848833920}`
+	for _, agent := range []string{"qoder", "qoder-cn", "claude"} {
+		t.Run(agent, func(t *testing.T) {
+			setupCalls(t)
+			path := filepath.Join(t.TempDir(), "sess1.jsonl")
+			read := func() *callFile {
+				info, err := os.Stat(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return readCalls(file{agent: agent, path: path, size: info.Size(), mod: modOf(info.ModTime())})
+			}
+			msg := func(id string, sec int) string { return claudeMsg(id, "dfmodel", 10, 2, 0, 0, sec) }
+			writeLines(t, path, config, msg("one", 1), claudeMsg("other", "other", 10, 2, 0, 0, 2),
+				`{"effort":"low",`+msg("own", 3)[1:],
+				`{"type":"runtime-config","model":"dfmodel","generation":{"reasoning":{"effort":"medium"}}}`, msg("two", 4))
+			first := read()
+			Reset()
+			appendText(t, path, msg("resumed", 5)+"\n"+`{"type":"runtime-config","model":"dfmodel","reasoningEffort":null,"generation":null}`+"\n"+msg("clear", 6)+"\n"+
+				// a model of the user's own provider, as Qoder 1.1.82 names it (gateway/testdata)
+				`{"type":"runtime-config","model":"relay/flash","reasoningEffort":"high"}`+"\n"+claudeMsg("mine", "flash", 10, 2, 0, 0, 7)+"\n")
+			var start int64 = -1
+			scanHook = func(p string, off int64) {
+				if p == path {
+					start = off
+				}
+			}
+			t.Cleanup(func() { scanHook = nil })
+			got := read().Calls
+			if start != first.Off || start <= 0 {
+				t.Fatalf("resumed at %d, want %d", start, first.Off)
+			}
+			want := []string{"max", "", "low", "medium", "medium", "", "high"}
+			if agent == "claude" {
+				want = []string{"", "", "low", "", "", "", ""}
+			}
+			if len(got) != len(want) {
+				t.Fatalf("got %d calls, want %d", len(got), len(want))
+			}
+			for i, c := range got {
+				if c.Effort != want[i] {
+					t.Errorf("%s effort = %q, want %q", c.Msg, c.Effort, want[i])
+				}
+			}
+		})
 	}
 }

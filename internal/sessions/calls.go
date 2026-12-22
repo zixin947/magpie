@@ -36,7 +36,7 @@ type Call struct {
 	Requested string `json:"requested,omitempty"`
 	Tokens
 	Reasoning int    `json:"reasoning,omitempty"`  // Codex: inside Output already
-	Effort    string `json:"effort,omitempty"`     // the thinking effort: Codex's, of the turn; Claude's, of the line
+	Effort    string `json:"effort,omitempty"`     // the thinking effort: Codex's, of the turn; Claude's, of the line; Qoder's, also of the model
 	RequestID string `json:"request_id,omitempty"` // Claude's
 	// Codex's session metadata identifies its configured provider and creator.
 	// These identify the historical session, not whichever account is signed in now.
@@ -100,9 +100,10 @@ type callFile struct {
 	// and the model it runs as, when the last user line and the last reply
 	// line were, and where each message's asking began: a call took from there
 	// to its last line
-	Requested          string
-	LastUser, LastAsst time.Time
-	Began              map[string]time.Time
+	Requested               string
+	QoderModel, QoderEffort string
+	LastUser, LastAsst      time.Time
+	Began                   map[string]time.Time
 	// how long a compaction its file told of took, for the call after it
 	CompactMs int64
 	// Codex
@@ -1183,6 +1184,23 @@ const ccLineKept = 64 << 10
 // ccOtherCallLine reads a line of Claude Code's that is not a reply.
 func ccOtherCallLine(st *callFile, b []byte) {
 	switch {
+	case (st.Agent == "qoder" || st.Agent == "qoder-cn") && bytes.Contains(b, []byte(`"runtime-config"`)):
+		// Qoder writes the model's settings afresh, including a null
+		// effort when none is set (#11014).
+		var n struct {
+			Type       string `json:"type"`
+			Model      string `json:"model"`
+			Effort     string `json:"reasoningEffort"`
+			Generation struct {
+				Reasoning struct {
+					Effort string `json:"effort"`
+				} `json:"reasoning"`
+			} `json:"generation"`
+		}
+		if json.Unmarshal(b, &n) == nil && n.Type == "runtime-config" {
+			st.QoderModel = st.str(n.Model)
+			st.QoderEffort = st.str(cmp.Or(n.Effort, n.Generation.Reasoning.Effort))
+		}
 	case bytes.Contains(b, ccIdentity):
 		// a note of the model it runs as, on the first turn and when it is changed
 		var n struct {
@@ -1278,6 +1296,10 @@ func claudeCall(st *callFile, b []byte, l *ccCall) {
 	}()
 	if e := cmp.Or(string(l.PerTurn), string(l.Effort)); e != "" {
 		c.Effort = st.str(e)
+	} else if _, bare, _ := strings.Cut(st.QoderModel, "/"); model != "" && (model == st.QoderModel || model == bare) {
+		// a model of the user's own provider is <provider>/<model> in the
+		// config and <model> in the reply
+		c.Effort = st.QoderEffort
 	}
 	if c.Session == "" {
 		c.Session = st.Session
