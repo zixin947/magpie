@@ -312,8 +312,9 @@ func (t codexSocket) overSocket(req *http.Request, shun, relay bool) (*http.Resp
 			shape = s
 			// A prediction shares the thread's id but continues a different
 			// history. Keep its reply off the user's socket (#10357).
-			if requestCallKind(req.Header, requestSessionMetadata(req.Header, body)) == "thread_sample" {
-				key += ":thread_sample"
+			kind := requestCallKind(req.Header, requestSessionMetadata(req.Header, body))
+			if kind == "thread_sample" || isPredictionKind(kind) {
+				key += ":" + kind
 			}
 		} else {
 			key = ""
