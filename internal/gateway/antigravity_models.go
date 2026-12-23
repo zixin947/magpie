@@ -176,13 +176,14 @@ func antigravityFit(shown []provider.Entry, start string, favoured []string) []a
 		}
 	}
 	for n := 2; room > 0; n++ {
-		grew := false
+		more := false
 		for _, k := range round {
 			if room > 0 && len(wants[k]) >= n && got[k] < n {
-				got[k], room, grew = n, room-1, true
+				got[k], room = n, room-1
 			}
+			more = more || len(wants[k]) > got[k]
 		}
-		if !grew {
+		if !more {
 			break
 		}
 	}

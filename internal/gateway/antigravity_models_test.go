@@ -812,3 +812,29 @@ func antigravityUsedHaveMenus(t *testing.T, filler int) {
 		t.Errorf("AntigravityMenuModels() = %d; the list has %d models of %d", n, all, len(shown))
 	}
 }
+
+// When every model was used lately, the pairs are already dealt before
+// the first round. There is room for all 21 entries (#11121).
+func TestAntigravityAllFavouredKeepTheirLevels(t *testing.T) {
+	shown := []provider.Entry{
+		{ID: "relay/model-a", Efforts: []string{"low", "medium", "high", "xhigh"}},
+		{ID: "relay/model-b", Efforts: []string{"low", "medium", "high", "xhigh"}},
+		{ID: "relay/model-c", Efforts: []string{"low", "medium", "high"}},
+		{ID: "relay/model-d", Efforts: []string{"low", "high", "max"}},
+		{ID: "relay/model-e", Efforts: []string{"low", "medium", "high", "xhigh"}},
+		{ID: "relay/model-f", Efforts: []string{"low", "medium", "xhigh"}},
+	}
+	var favoured []string
+	for _, e := range shown {
+		favoured = append(favoured, e.ID)
+	}
+	picks := antigravityFit(shown, shown[0].ID, favoured)
+	if len(picks) != len(shown) {
+		t.Fatalf("got %d models, want %d", len(picks), len(shown))
+	}
+	for i, p := range picks {
+		if p.i != i || !slices.Equal(p.levels, shown[i].Efforts) {
+			t.Errorf("pick %d: got %d %v, want %d %v", i, p.i, p.levels, i, shown[i].Efforts)
+		}
+	}
+}
