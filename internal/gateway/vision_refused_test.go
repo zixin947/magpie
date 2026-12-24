@@ -183,6 +183,9 @@ func TestImageRefused(t *testing.T) {
 		}
 	}
 	no := []string{
+		`{"error":{"message":"input_image image_url unsupported image format: unknown","type":"invalid_request_error"}}`,
+		`{"error":{"message":"image_url unsupported image type: image/tiff"}}`,
+		`{"error":{"message":"Cannot process the image: invalid image data"}}`,
 		`{"error":{"message":"Failed to deserialize the JSON body into the target type: tools[0]: unknown variant ` + "`custom`" + `"}}`,
 		`{"error":{"message":"You exceeded your current quota"}}`,
 		`{"error":{"message":"prompt is too long"}}`,

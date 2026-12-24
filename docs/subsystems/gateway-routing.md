@@ -5113,7 +5113,12 @@ way goes like this:
 The signal is narrow: `imageRefused`'s words, at 400, 415 or 422, on a try
 whose body held an image (`hasImage`). Any other 400 still ends the group at
 the member that gave it, and so do an image refusal's words on a request
-that has no image (`TestImageRefusalMovesOnOnlyForAnImage`).
+that has no image (`TestImageRefusalMovesOnOnlyForAnImage`). Words that say
+the image itself is bad (`badImageWords`: unsupported image format or type,
+invalid image) are no refusal, even beside a refusal's words: a Responses
+vendor's 400 "input_image image_url unsupported image format: unknown" for
+one corrupt image made the model blind until a restart, and every later image
+was described (#11308, wangzhefawang).
 
 Covered by `TestPickedModelThatRefusesAnImageIsGivenItDescribed` (direct,
 user group and auto group, over Chat, Responses and Messages) and

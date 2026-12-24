@@ -914,6 +914,10 @@ func smallModelWhere(p provider.Provider, kind string, keep func(catalog.Model) 
 // "不支持图片" of the rest.
 var imageRefusedWords = lazyre.New("(?i)unknown variant [`'\"\\\\]*(?:image_url|input_image|image)\\b|image_url is only supported by certain models|no endpoints found that support image|not a multi-?modal model|not an? (?:vlm|vision[- ]language model)\\b|(?:does not|doesn't|do not|don't|cannot|can't|unable to) (?:support|accept|process|handle|take|read) (?:the )?(?:image|images|vision|multi-?modal)|\\b(?:image|images|vision|multi-?modal|image_url|input_image)(?: (?:input|inputs|content|parts?))? (?:is |are )?(?:not supported|unsupported|not enabled|not allowed)|不支持(?:图片|图像|多模态|视觉|识图)")
 
+// Responses' "image_url unsupported image format" says what's wrong
+// with this image, though "image_url unsupported" alone matches above.
+var badImageWords = lazyre.New(`(?i)\b(?:unsupported image (?:format|type)|invalid image)\b`)
+
 // imageRefused says a failure was the model turning the request's image
 // away: what a describer fixes by describing it, not what another
 // provider of the model should be sent instead (refuseSight).
@@ -923,7 +927,8 @@ func imageRefused(status int, body []byte) bool {
 	default:
 		return false
 	}
-	return imageRefusedWords.Match(wordsOf(body))
+	words := wordsOf(body)
+	return imageRefusedWords.Match(words) && !badImageWords.Match(words)
 }
 
 // refuseSight records that pid's model turned an image away (Server.blind):
