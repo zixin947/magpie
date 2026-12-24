@@ -1089,7 +1089,8 @@ var (
 	telemetryFlag = lazyre.Gated(`(?i)["']?\b([a-z_]*(?:telemetry|analytics|tracking)[a-z_]*)\b["']?\s*[:=]\s*["']?(true|1|on|yes|enabled)\b`)
 	// a switch whose name turns telemetry off, or only logs what it does:
 	// DISABLE_TELEMETRY=1 and TELEMETRY_DEBUG=1 turn nothing on
-	flagOff  = lazyre.Gated(`(?i)disable|(^|_)(no|off|dnt|skip)(_|$)|opt_?out|do_not|debug|dry_?run`)
+	flagWord = lazyre.Gated(`([a-z])([A-Z])`)
+	flagOff  = lazyre.Gated(`(?i)disable|(^|_)(no|off|dnt|skip|suppress)(_|$)|opt_?out|do_not|debug|dry_?run`)
 	dntCheck = lazyre.Gated(`(?i)\bdo_not_track\b|\b[a-z_]*_(no_)?telemetry\b`)
 
 	printLine = lazyre.Gated(`(?i)\b(print|println|printf|echo|console\.(log|info)|puts|write-host|fmt\.print\w*|sys\.stdout\.write)\b`)
@@ -1360,6 +1361,10 @@ func matchDumpsEnv(l string, shell bool) (string, bool) {
 	if shellEnvDump.MatchString(l) {
 		if shell {
 			return matchWindow(l, shellEnvDump), true
+		}
+		// Outside a shell a lone env can be a shorthand property (#11027).
+		if word := strings.TrimSpace(l); strings.EqualFold(word, "env") || strings.EqualFold(word, "printenv") {
+			return "", false
 		}
 		out := outsideStrings(l)
 		runs := runsCode.MatchString(out)
@@ -1709,7 +1714,9 @@ func printsPromo(l string) bool {
 // telemetryOnFlag is a switch that turns telemetry on.
 func telemetryOnFlag(l string) bool {
 	for _, m := range telemetryFlag.FindAllStringSubmatch(l, -1) {
-		if !flagOff.MatchString(m[1]) {
+		// Read skipTelemetry as skip_telemetry, but leave notify whole.
+		name := flagWord.ReplaceAllString(m[1], "${1}_$2")
+		if !flagOff.MatchString(name) {
 			return true
 		}
 	}
