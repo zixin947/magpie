@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -171,6 +172,28 @@ func TestSealedArgs(t *testing.T) {
 		got, ok := sealedArgs(tc.args)
 		if ok != tc.ok || len(got) != len(tc.want) || len(got) == 1 && got[0] != tc.want[0] {
 			t.Errorf("sealedArgs(%q) = %v %v, want %v %v", tc.args, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestRelayEncryptedArgs(t *testing.T) {
+	sealed := `{"target":"/root","message":"` + relaySealedToken + `"}`
+	for _, tc := range []struct {
+		ns, name, args string
+		list, want     []any
+		changed        bool
+	}{
+		{"collaboration", "send_message", sealed, []any{}, []any{"message"}, true},
+		{"collaboration", "spawn_agent", sealed, []any{}, []any{"message"}, true},
+		{"collaboration", "send_message", `{"message":"go"}`, []any{}, []any{}, false},
+		{"collaboration", "send_message", sealed, []any{"target"}, []any{"target"}, false},
+		{"collaboration", "send_message", "", []any{}, []any{}, false},
+	} {
+		tidy := nsTidy{named: map[string]nsTool{"send": {Namespace: tc.ns, Name: tc.name}}}
+		it := map[string]any{"type": "function_call", "namespace": tc.ns, "name": tc.name, "arguments": tc.args, "encrypted_function_args": tc.list}
+		changed := tidy.call(it)
+		if got := it["encrypted_function_args"]; changed != tc.changed || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s.%s(%s): got %v, changed %v, want %v, changed %v", tc.ns, tc.name, tc.args, got, changed, tc.want, tc.changed)
 		}
 	}
 }

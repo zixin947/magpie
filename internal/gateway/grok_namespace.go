@@ -275,7 +275,9 @@ func (t *nsTidy) carries(b []byte) bool {
 // the upstream said itself (a vendor asked as Codex sends it, #3183)
 // needs no naming, only the word which of its arguments are sealed
 // (sealedArgs): Codex reads a namespaced call without the list as sealed,
-// and the plain-text task would reach its subagent as ciphertext.
+// and the plain-text task would reach its subagent as ciphertext. A relay
+// that says [] beside a sealed message (#11369) had Codex hand the token
+// on as plain text: an empty list is filled too, only when one is sealed.
 func (t *nsTidy) call(it map[string]any) bool {
 	if it == nil || it["type"] != "function_call" && it["type"] != "custom_tool_call" {
 		return false
@@ -284,9 +286,10 @@ func (t *nsTidy) call(it map[string]any) bool {
 	if ns, _ := it["namespace"].(string); ns != "" {
 		for _, q := range t.named {
 			if q.Namespace == ns && q.Name == name {
-				if _, ok := it["encrypted_function_args"]; !ok {
+				raw, present := it["encrypted_function_args"]
+				if list, array := raw.([]any); !present || array && len(list) == 0 {
 					args, _ := it["arguments"].(string)
-					if sealed, ok := sealedArgs(args); ok {
+					if sealed, ok := sealedArgs(args); ok && (!present || len(sealed) > 0) {
 						it["encrypted_function_args"] = sealed
 						return true
 					}
