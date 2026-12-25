@@ -4970,7 +4970,7 @@ func inputUnnamedRefused(body []byte, rec *recorder, err error) bool {
 	return other && said
 }
 
-var inputKindWords = lazyre.New(`(?i)unsupported[ _]input[ _]item|unknown item type|input items? of type\s+['"][^'"]+['"]\s+(?:is|are)\s+not supported|invalid value:\s*'[^']+'\.?\s*supported values are:\s*(?:'[^']+'\s*,\s*)*(?:and\s+)?'message'|\binput\[\d+\]\.type must be one of\b`)
+var inputKindWords = lazyre.New(`(?i)unsupported[ _]input[ _]item|unknown item type|\binput item type [a-z_][a-z0-9_]* is not supported\b|input items? of type\s+['"][^'"]+['"]\s+(?:is|are)\s+not supported|invalid value:\s*'[^']+'\.?\s*supported values are:\s*(?:'[^']+'\s*,\s*)*(?:and\s+)?'message'|\binput\[\d+\]\.type must be one of\b`)
 
 // compactFailure names who answered a summary request with a failure — the
 // provider, the model and the provider's base URL — and what it said.

@@ -165,6 +165,19 @@ func TestUnsupportedInputItemTranslated(t *testing.T) {
 // patch as a custom_tool_call. It is asked again translated, the patch a
 // function call, and the turns after it go so at once.
 func TestInputTypeWhitelistTurnTranslated(t *testing.T) {
+	testCustomToolHistory(t, hy4InputTypeRefusal)
+}
+
+func dshInputRefusal(kind string) string {
+	return `{"message":"dsh: input item type ` + kind + ` is not supported (HTTP 400, unsupported_parameter)","type":"unsupported_parameter","code":"unsupported_parameter"}`
+}
+
+func TestDSHCustomToolHistory(t *testing.T) {
+	testCustomToolHistory(t, dshInputRefusal("custom_tool_call"))
+}
+
+func testCustomToolHistory(t *testing.T, refusal string) {
+	t.Helper()
 	const turn = `{"model":"hy4/hy4","stream":true,"store":false,"input":[
   {"type":"message","role":"user","content":[{"type":"input_text","text":"Split the retry helper out of send.go."}]},
   {"type":"custom_tool_call","call_id":"call_1","name":"apply_patch","input":"*** Begin Patch\n*** Update File: send.go\n*** End Patch"},
@@ -179,7 +192,7 @@ func TestInputTypeWhitelistTurnTranslated(t *testing.T) {
 		if !hy4Takes(t, b) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(400)
-			io.WriteString(w, hy4InputTypeRefusal)
+			io.WriteString(w, refusal)
 			return
 		}
 		answerOK(w, r, true)
@@ -198,6 +211,17 @@ func TestInputTypeWhitelistTurnTranslated(t *testing.T) {
 		if len(asked) != calls {
 			t.Fatalf("turn %d: hy4 asked %d times in all, want %d", i+1, len(asked), calls)
 		}
+		var q struct {
+			Input []struct {
+				Type   string
+				CallID string `json:"call_id"`
+			}
+		}
+		if err := json.Unmarshal(asked[calls-1], &q); err != nil || len(q.Input) != 4 ||
+			q.Input[1].Type != "function_call" || q.Input[1].CallID != "call_1" ||
+			q.Input[2].Type != "function_call_output" || q.Input[2].CallID != "call_1" {
+			t.Fatalf("turn %d lost the call or its output: %s", i+1, asked[calls-1])
+		}
 		for _, want := range []string{"Split the retry helper", "apply_patch", "Begin Patch", "Updated send.go", "Now run the tests"} {
 			if !strings.Contains(string(asked[calls-1]), want) {
 				t.Errorf("turn %d went without %q: %s", i+1, want, asked[calls-1])
@@ -215,6 +239,8 @@ func TestInputItemRefusalWordings(t *testing.T) {
 		commandCodeInputRefusal,
 		`{"error":{"message":"unknown item type"}}`,
 		hy4InputTypeRefusal,
+		dshInputRefusal("custom_tool_call"),
+		dshInputRefusal("custom_tool_call_output"),
 	} {
 		if !inputKindWords.MatchString(b) {
 			t.Errorf("not read as an input item refusal: %s", b)
@@ -224,6 +250,9 @@ func TestInputItemRefusalWordings(t *testing.T) {
 		`{"error":{"message":"Unsupported parameter: temperature"}}`,
 		`{"error":{"message":"Invalid API key"}}`,
 		deepSeekCustomRefusal,
+		"dsh: input item type custom_tool_call is missing call_id",
+		"dsh: input item type custom_tool_call field input is not supported",
+		"dsh: output item type custom_tool_call is not supported",
 		// a part of a message, or a tool, is no item of the input
 		`{"error":{"message":"input[3].content[0].type must be one of: input_text, input_image"}}`,
 		`{"error":{"message":"tools[2].type must be one of: function, web_search"}}`,

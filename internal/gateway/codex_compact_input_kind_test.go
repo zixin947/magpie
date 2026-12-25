@@ -65,6 +65,7 @@ func TestCodexCompactUnsupportedInputItemAsksAgainAsText(t *testing.T) {
 	}{
 		{"400", 400, commandCodeInputRefusal},
 		{"Mistral 400", 400, mistralInputRefusal},
+		{"DSH 400", 400, dshInputRefusal("custom_tool_call_output")},
 		{"another magpie's 400", 400, remote},
 		{"another magpie's 502", 502, remote},
 		{"stream error", 200, sse(`data: {"type":"error",` + strings.TrimPrefix(commandCodeInputRefusal, "{"))},
