@@ -33,6 +33,16 @@ func withFast(proto provider.Protocol, body []byte) []byte {
 	return body
 }
 
+// pickSpeed gives the agent's fast pick precedence over the model's
+// own speed on a direct request, including Codex's own sign-in.
+func pickSpeed(agent, pid, model string) (fast, ultra bool) {
+	if id := pid + "/" + model; provider.IsFastPick(agent, id) {
+		return true, provider.IsUltraPick(agent, id)
+	}
+	tier := provider.ModelTier(pid, model)
+	return tier != "", tier == "ultrafast"
+}
+
 // fastPick sends the model an agent picked to be sent fast (#954) so:
 // every account and key of it, not a fallback to another. Ultra sends it
 // as Ultrafast where the account offers that (#1954).

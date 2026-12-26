@@ -113,3 +113,56 @@ func TestWithServiceTier(t *testing.T) {
 		}
 	}
 }
+
+// #11545: with only Codex's own account on, a bare model goes on
+// Codex's sign-in. Its speed still applies, as on a codex/ pick.
+func TestCodexRelayModelTier(t *testing.T) {
+	tried := tierAccounts(t, nil, nil)
+	if err := provider.SetLoginOn("codex", "pro@example.com", false); err != nil {
+		t.Fatal(err)
+	}
+	s := New()
+	send := func(model, asked, want string) {
+		t.Helper()
+		body := `{"model":"` + model + `","stream":true,"input":"ping"`
+		if asked != "" {
+			body += `,"service_tier":"` + asked + `"`
+		}
+		req := httptest.NewRequest("POST", CodexPath+"/responses", strings.NewReader(body+"}"))
+		req.Header.Set("Authorization", "Bearer chatgpt-token")
+		req.Header.Set("chatgpt-account-id", "acct-plus")
+		req.Header.Set("User-Agent", "codex_cli_rs/0.170.0")
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		if rec.Code != 200 {
+			t.Fatalf("%d %s", rec.Code, rec.Body)
+		}
+		if got := strings.Join(tried(), ","); got != "acct-plus:"+want {
+			t.Errorf("%s asked %q: tried %q, want acct-plus:%s", model, asked, got, want)
+		}
+	}
+	const model = "gpt-6.3-astra"
+	set := func(name, tier string) {
+		t.Helper()
+		if err := provider.SetModelTier("codex/"+name, tier); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(model, "fast")
+	send(model, "", "priority")
+	send(model, "ultrafast", "priority")
+	set("gpt-6-luna", "fast")
+	send("gpt-6-luna", "ultrafast", "ultrafast")
+	set(model, "usual")
+	send(model, "", "")
+	send(model, "priority", "priority")
+	if err := provider.SetCodexServiceTier(settings.CodexTierStandard); err != nil {
+		t.Fatal(err)
+	}
+	if err := provider.SetFastPick("codex", "codex/"+model, true); err != nil {
+		t.Fatal(err)
+	}
+	// As through serve, this test's unregistered codex_cli_rs UA
+	// has no pick under its own name, so standard clears priority.
+	send(model, "priority", "")
+}

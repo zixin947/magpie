@@ -57,6 +57,30 @@ func keyTiered(r *http.Request, body []byte, model string) []byte {
 	return withServiceTier(body, set)
 }
 
+// codexPickSpeed sends a bare model on the native relay at the speed
+// of a direct codex/ pick (#11545).
+func codexPickSpeed(r *http.Request, body []byte) []byte {
+	model := modelOf(body)
+	if model == "" || strings.Contains(model, "/") {
+		return body
+	}
+	fast, ultra := pickSpeed(agentOf(r), "codex", model)
+	if !fast {
+		return body
+	}
+	p, _, ok := provider.Resolve("codex/" + model)
+	if !ok || p.Account == nil || p.Account.Agent != "codex" || !provider.CanFast(p, model) {
+		return body
+	}
+	if ultra || askedTier(body) == "ultrafast" {
+		if provider.UltraModels()[model] {
+			return withServiceTier(body, "ultrafast")
+		}
+		return withServiceTier(body, "priority")
+	}
+	return withFast(provider.Responses, body)
+}
+
 // fastTier is body with a service_tier of "fast" as "priority", every
 // other byte as it came. "fast" is Codex's own name for its Fast mode,
 // which Codex sends as "priority" and nothing else
