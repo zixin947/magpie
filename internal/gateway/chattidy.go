@@ -307,8 +307,10 @@ func toldSearches(raw json.RawMessage) (json.RawMessage, bool) {
 // cache_write_tokens (OpenRouter's), and prompt_tokens counting both, as
 // OpenAI's does. An agent reads prompt_tokens_details first, pi-ai (DeepSeek
 // Harness) even a 0 there over DeepSeek's hit, and the AI SDK nothing else.
-// Every field the upstream sent stays; a usage that already says it in
-// OpenAI's names, or tells no cache, comes back as it was, and so does one
+// Every field the upstream sent stays, except that a top-level
+// cached_tokens (Moonshot's), which Kimi Code reads first even at 0, is
+// made to agree when present (#11667); a usage that already says it
+// consistently, or tells no cache, comes back as it was, and so does one
 // that isn't an object.
 func openAIUsage(raw json.RawMessage) (json.RawMessage, bool) {
 	var cu cUsage
@@ -320,7 +322,8 @@ func openAIUsage(raw json.RawMessage) (json.RawMessage, bool) {
 		return raw, false
 	}
 	in := u.prompt()
-	if d := cu.PromptTokensDetails; d != nil && d.CachedTokens == u.CacheRead && d.CacheWriteTokens == u.CacheWrite && cu.PromptTokens == in {
+	mendTop := cu.CachedTokens != u.CacheRead && gjson.GetBytes(raw, "cached_tokens").Exists()
+	if d := cu.PromptTokensDetails; !mendTop && d != nil && d.CachedTokens == u.CacheRead && d.CacheWriteTokens == u.CacheWrite && cu.PromptTokens == in {
 		return raw, false
 	}
 	var m map[string]json.RawMessage
@@ -332,6 +335,9 @@ func openAIUsage(raw json.RawMessage) (json.RawMessage, bool) {
 		details = map[string]json.RawMessage{}
 	}
 	details["cached_tokens"], _ = marshalPlain(u.CacheRead)
+	if mendTop {
+		m["cached_tokens"] = details["cached_tokens"]
+	}
 	if _, had := details["cache_write_tokens"]; had || u.CacheWrite > 0 {
 		details["cache_write_tokens"], _ = marshalPlain(u.CacheWrite)
 	}

@@ -231,3 +231,33 @@ func TestPluginAgentReadsCacheTokens(t *testing.T) {
 		}
 	}
 }
+
+// Kimi Code reads Moonshot's top-level cached_tokens first, even a zero (#11667).
+func TestChatRelayTopLevelCachedTokens(t *testing.T) {
+	const base = `{"choices":[],"usage":{"prompt_tokens":877,"completion_tokens":8,"total_tokens":885,"prompt_tokens_details":{"cached_tokens":768},"prompt_cache_hit_tokens":768,"prompt_cache_miss_tokens":109,"cache_read_input_tokens":0`
+	for _, field := range []string{"", `,"cached_tokens":768`, `,"cached_tokens":0`, `,"cached_tokens":12`} {
+		body := base + field + "}}"
+		var whole chatWhole
+		whole.write([]byte(body))
+		for route, got := range map[string]string{
+			"whole":  string(whole.flush()),
+			"stream": strings.TrimPrefix(string(tidyLine([]byte("data: "+body))), "data: "),
+		} {
+			if field == "" || field == `,"cached_tokens":768` {
+				if got != body {
+					t.Errorf("%s changed %s to %s", route, body, got)
+				}
+				continue
+			}
+			var reply struct {
+				Usage cUsage `json:"usage"`
+			}
+			if err := json.Unmarshal([]byte(got), &reply); err != nil {
+				t.Fatal(err)
+			}
+			if n := reply.Usage.CachedTokens; n != 768 {
+				t.Errorf("%s%s: got %d, want 768", route, field, n)
+			}
+		}
+	}
+}
