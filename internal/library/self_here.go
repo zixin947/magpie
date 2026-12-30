@@ -28,6 +28,18 @@ import (
 // selfExe is this magpie by a path that stays put; a var for tests.
 var selfExe = update.Program
 
+// A quoted CLI argument can hold the whole launch line (#11923).
+// Only split these exact built-ins. A path can itself contain spaces.
+func splitSelfLine(cmd string, args []string) (string, []string) {
+	if len(args) == 0 {
+		switch cmd {
+		case "magpie mcp memory", "magpie mcp sessions", "magpie mcp settings":
+			return magpieCommand, []string{"mcp", strings.TrimPrefix(cmd, "magpie mcp ")}
+		}
+	}
+	return cmd, args
+}
+
 // ownServer is whether s is magpie's own: `mcp …` run by a magpie binary,
 // this computer's or another's.
 func ownServer(s *Server) bool {
@@ -56,7 +68,13 @@ func (l *Library) heal() {
 	l.healMarketLines() // a market server's line that never started (market_launch.go)
 	exe := ""
 	for _, s := range l.MCP {
-		if s == nil || !ownServer(s) || runsHere(s.Command) {
+		if s == nil {
+			continue
+		}
+		if s.Transport == "stdio" {
+			s.Command, s.Args = splitSelfLine(s.Command, s.Args)
+		}
+		if !ownServer(s) || runsHere(s.Command) {
 			continue
 		}
 		if exe == "" {

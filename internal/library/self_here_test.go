@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	toml "github.com/pelletier/go-toml/v2"
@@ -205,5 +206,76 @@ func TestCarriedOwnServerIsEachComputersMagpie(t *testing.T) {
 	ok(t)(Put(&old))
 	if got := codexCommand(t, h, selfServerName); got != win {
 		t.Errorf("an old bundle: Codex starts %q, want %q", got, win)
+	}
+}
+
+// #11923: the CLI got the whole command as one argument.
+func TestWholeLineMagpie(t *testing.T) {
+	h := sandbox(t)
+	here := filepath.Join(h, "Program Files", "magpie.exe")
+	write(t, here, "")
+	thisMagpie(t, here)
+	for _, sub := range []string{"memory", "sessions", "settings"} {
+		t.Run(sub, func(t *testing.T) {
+			line := "magpie mcp " + sub
+			want := []string{"mcp", sub}
+			s, err := ServerOf("test", []string{line})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.Command != "magpie" || !slices.Equal(s.Args, want) {
+				t.Errorf("ServerOf: %q %q", s.Command, s.Args)
+			}
+			raw := Server{Name: "test", Transport: "stdio", Command: line}
+			s = raw
+			if err := s.check(); err != nil {
+				t.Fatal(err)
+			}
+			if s.Command != "magpie" || !slices.Equal(s.Args, want) {
+				t.Errorf("check: %q %q", s.Command, s.Args)
+			}
+			seedLibrary(t, raw)
+			for i := range 2 {
+				l, err := load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				got := l.server("test")
+				if got.Command != here || !slices.Equal(got.Args, want) {
+					t.Fatalf("load %d: %q %q", i, got.Command, got.Args)
+				}
+				if err := l.save(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestWholeLineMagpieLeavesOtherCommands(t *testing.T) {
+	thisMagpie(t, filepath.Join(t.TempDir(), "magpie"))
+	for _, cmd := range [][]string{
+		{"other mcp memory"}, {"magpie mcp unknown"}, {"magpie mcp memory --extra"},
+		{"magpie mcp memory", "extra"}, {"/Program Files/magpie mcp memory"},
+		{`C:\Program Files\magpie.exe mcp settings`},
+	} {
+		s, err := ServerOf("test", cmd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.check(); err != nil {
+			t.Fatal(err)
+		}
+		l := Library{MCP: []*Server{&s}}
+		l.heal()
+		if s.Command != cmd[0] || !slices.Equal(s.Args, cmd[1:]) {
+			t.Errorf("%q became %q %q", cmd, s.Command, s.Args)
+		}
+	}
+	remote := &Server{Transport: "http", Command: "magpie mcp memory"}
+	l := Library{MCP: []*Server{remote}}
+	l.heal()
+	if remote.Command != "magpie mcp memory" || len(remote.Args) != 0 {
+		t.Error("changed a remote server")
 	}
 }

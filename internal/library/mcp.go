@@ -173,7 +173,8 @@ func ServerOf(name string, cmd []string) (Server, error) {
 		}
 		s.Transport, s.URL = "http", cmd[0]
 	default:
-		s.Transport, s.Command, s.Args = "stdio", cmd[0], cmd[1:]
+		s.Transport = "stdio"
+		s.Command, s.Args = splitSelfLine(cmd[0], cmd[1:])
 	}
 	return s, nil
 }
@@ -273,7 +274,10 @@ func (s *Server) check() error {
 // path. A command that is there, a bare name, or a path no join makes a
 // program are left as typed.
 func spacedProgram(cmd string, args []string) (string, []string) {
-	if len(args) == 0 || !filepath.IsAbs(cmd) || program(cmd) {
+	if len(args) == 0 {
+		return splitSelfLine(cmd, args)
+	}
+	if !filepath.IsAbs(cmd) || program(cmd) {
 		return cmd, args
 	}
 	p := cmd
