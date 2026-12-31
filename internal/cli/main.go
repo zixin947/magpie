@@ -1064,7 +1064,13 @@ func set(a *agent.Agent, key, value string) error {
 	if err != nil {
 		return err
 	}
-	before := f.Get()
+	// Pi can save a different level and still run at the same one (#11945).
+	var before string
+	if f.Stored != nil {
+		before = f.Stored()
+	} else {
+		before = f.Get()
+	}
 	wired := a.Wired()
 	linked := agent.LinkedOf(a)
 	// a magpie model picked on an agent not connected yet connects it
@@ -1081,7 +1087,11 @@ func set(a *agent.Agent, key, value string) error {
 	if value == "" || now == "" {
 		shown = muted.Render("default")
 	}
-	if now == before {
+	saved := now
+	if f.Stored != nil {
+		saved = f.Stored()
+	}
+	if saved == before {
 		shown += " " + muted.Render("(unchanged)")
 	}
 	fmt.Println(green.Render("✓"), bold.Render(a.Name), muted.Render(f.Label), shown)

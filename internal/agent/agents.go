@@ -2002,6 +2002,10 @@ func piLikeOn(at place, id, name, dir, path, modelsPath string, key func() strin
 	pair := pairSet(set, "defaultProvider", "defaultModel")
 	// the model a new session starts on, as the model field shows it
 	startup := func() string { return piStartup(path, pairGet(get, "defaultProvider", "defaultModel")()) }
+	thinking := func() string {
+		v, _ := get("defaultThinkingLevel")
+		return v
+	}
 	// whether a model may go on google-interactions here (piInteractions),
 	// and the user hasn't turned the key's header off (piAuthHeaderOff)
 	ix := func() bool { return at.piInteractions(id) && !piAuthHeaderOff(modelsPath) }
@@ -2173,17 +2177,16 @@ func piLikeOn(at place, id, name, dir, path, modelsPath string, key func() strin
 				// offer is shown as the one Pi runs it at: magpie showed max
 				// for a group Pi offered off alone for, so ran without
 				// reasoning (#597).
-				Key: "effort", Label: "thinking",
+				Key: "effort", Label: "thinking", Stored: thinking,
 				Get: func() string {
-					v, _ := get("defaultThinkingLevel")
+					v := thinking()
 					if offered := piOfferedIx(id, startup(), ix()); v != "" && offered != nil {
 						return piClamp(v, offered)
 					}
 					return v
 				},
 				Set: func(v string) error {
-					cur, _ := get("defaultThinkingLevel")
-					if v == cur {
+					if v == thinking() {
 						return nil
 					}
 					if v == "" {
