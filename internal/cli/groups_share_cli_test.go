@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -215,7 +216,11 @@ func TestGroupImportSuggestsOneArgument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`'models+=<provider>/*'\''; touch pwned; '\'''`, `'models-=custom/*'\''; touch pwned; '\'''`} {
+	wants := []string{`'models+=<provider>/*'\''; touch pwned; '\'''`, `'models-=custom/*'\''; touch pwned; '\'''`}
+	if runtime.GOOS == "windows" {
+		wants = []string{`"models+=<provider>/*'; touch pwned; '"`, `"models-=custom/*'; touch pwned; '"`}
+	}
+	for _, want := range wants {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %s in %q", want, out)
 		}
