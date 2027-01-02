@@ -158,6 +158,15 @@ func newRemote(c Config) (remote, error) {
 	return newDAV(c)
 }
 
+const davMaxBackup = 64 << 20
+
+func checkDAVBackup(data []byte) error {
+	if len(data) > davMaxBackup {
+		return fmt.Errorf("the WebDAV backup exceeds the %d MiB read limit (%d bytes), so it wasn't uploaded", davMaxBackup>>20, len(data))
+	}
+	return nil
+}
+
 type dav struct {
 	base       *url.URL
 	user, pass string
@@ -390,7 +399,7 @@ func (d *dav) fetch(ctx context.Context, have version, cond map[string]string) (
 	case res.StatusCode != http.StatusOK:
 		return nil, version{}, fmt.Errorf("reading %s from the WebDAV server: HTTP %d", file, res.StatusCode)
 	}
-	data, err = io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	data, err = io.ReadAll(io.LimitReader(res.Body, davMaxBackup))
 	if err != nil {
 		return nil, version{}, err
 	}
@@ -461,6 +470,9 @@ func weakETag(e string) string {
 // A first write, and a server that can't move one file over another, are
 // written straight, as before.
 func (d *dav) put(ctx context.Context, data []byte, etag string) (version, error) {
+	if err := checkDAVBackup(data); err != nil {
+		return version{}, err
+	}
 	if !d.noMove {
 		if v, done, err := d.putMoved(ctx, data, etag); done {
 			return v, err

@@ -340,3 +340,45 @@ func TestDAVShortWrite(t *testing.T) {
 		t.Fatalf("writes: %d, want 1: the write landed", *writes)
 	}
 }
+
+func TestDAVBackupSize(t *testing.T) {
+	const limit = 64 << 20
+	data := make([]byte, limit+1)
+	copy(data, `{"data":"`)
+	for _, etag := range []string{"", `"old"`} {
+		m := &methods{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("ETag", `"old"`)
+			if r.Method == "HEAD" {
+				w.Header().Set("Content-Length", strconv.Itoa(limit))
+			}
+			if r.Method == "PUT" {
+				io.Copy(io.Discard, r.Body)
+			}
+		})}
+		srv := httptest.NewServer(m)
+		defer srv.Close()
+		d, err := newDAV(Config{URL: srv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		newComputer(t).use(t)
+		var st state
+		if err := st.beginSending(d, data, etag); err == nil || st.Sending != nil || loadState().Sending != nil {
+			t.Errorf("etag %q: oversized sync: err=%v sending=%v saved=%v", etag, err, st.Sending, loadState().Sending)
+		}
+		_, err = d.put(t.Context(), data, etag)
+		if err == nil || !strings.Contains(err.Error(), "64 MiB") || m.count("PUT") != 0 || m.count("MOVE") != 0 {
+			t.Errorf("etag %q: oversized write: err=%v PUT=%d MOVE=%d", etag, err, m.count("PUT"), m.count("MOVE"))
+		}
+		if _, err = d.put(t.Context(), data[:limit], etag); err != nil {
+			t.Fatal(err)
+		}
+		moves := 0
+		if etag != "" {
+			moves = 1
+		}
+		if m.count("PUT") != 1 || m.count("MOVE") != moves {
+			t.Errorf("etag %q: at limit: PUT=%d MOVE=%d", etag, m.count("PUT"), m.count("MOVE"))
+		}
+	}
+}

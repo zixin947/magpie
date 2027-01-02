@@ -498,6 +498,23 @@ type sending struct {
 	Begin string `json:"begin,omitempty"`
 }
 
+func (st *state) beginSending(d remote, sealed []byte, over string) error {
+	if _, ok := d.(*dav); ok {
+		if err := checkDAVBackup(sealed); err != nil {
+			return err
+		}
+	}
+	// A write cut off on the way — magpie quitting for an update
+	// mid-upload, a dropped line — can leave the server half of it
+	// under the real name, and no check after the write runs (#8129).
+	// What it was is saved before it starts, the state with it, so the
+	// next run can tell that half file for this computer's own, even
+	// after a quit that never got to save the state at the end.
+	st.Sending = sendingOf(sealed, over)
+	saveState(*st)
+	return nil
+}
+
 // sendingOf is sealed as a write that may be cut off; nil when it has no
 // "data" key to tell it by.
 func sendingOf(sealed []byte, over string) *sending {
@@ -2108,14 +2125,9 @@ func syncOnce(ctx context.Context, c Config, st *state, pv *Plan) error {
 		if err != nil {
 			return err
 		}
-		// A write cut off on the way — magpie quitting for an update
-		// mid-upload, a dropped line — can leave the server half of it
-		// under the real name, and no check after the write runs (#8129).
-		// What it was is saved before it starts, the state with it, so the
-		// next run can tell that half file for this computer's own, even
-		// after a quit that never got to save the state at the end.
-		st.Sending = sendingOf(sealed, over)
-		saveState(*st)
+		if err := st.beginSending(d, sealed, over); err != nil {
+			return err
+		}
 		v, err := d.put(ctx, sealed, etag)
 		if errors.Is(err, errChanged) {
 			// refused whole: nothing of this write is on the server

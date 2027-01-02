@@ -681,6 +681,10 @@ can replace it with this computer's setup, keeping the old file first.
 HTML and XML are not offered for replacement. GitHub diagnostics name the
 repository and `magpie github upload`, rather than WebDAV's recovery path.
 
+WebDAV reads at most 64 MiB of a backup (`dav.fetch`). Sync and manual
+upload reject a sealed backup larger than that before any backup PUT or
+MOVE. Sync checks before saving `state.Sending` (`TestDAVBackupSize`).
+
 A WebDAV write over a whole backup never goes straight to the real name
 when the server can help it (`dav.put`). The sealed backup goes up as
 `magpie.magpie-backup.<head>.tmp` (`.part` in older versions, a name Nextcloud
